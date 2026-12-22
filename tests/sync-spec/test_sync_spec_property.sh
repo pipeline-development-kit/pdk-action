@@ -32,6 +32,8 @@ cp -R "$FIXTURE/conformance" "$SHARED/noschema/conformance"
 size=$(wc -c < "$SHARED/good.tar.gz" | tr -d ' ')
 head -c $((size / 2)) "$SHARED/good.tar.gz" > "$SHARED/corrupt.tar.gz"
 
+NEAR_MISSES=11
+
 # One generated case per line: version-choice sha-choice tarball-choice random-hex.
 generate() {
   awk -v seed="$SEED" -v n="$CASES" 'BEGIN {
@@ -45,6 +47,11 @@ generate() {
       t = int(rand() * 6); t = (t < 3) ? 0 : t - 2
       printf "%d %d %d %s\n", v, s, t, hex
     }
+    # Near misses: every invalid choice once with the other two valid, so each
+    # rejection path is exercised whatever the seed produces.
+    for (v = 2; v <= 4; v++) printf "%d 0 0 %s\n", v, hex
+    for (s = 1; s <= 5; s++) printf "0 %d 0 %s\n", s, hex
+    for (t = 1; t <= 3; t++) printf "0 0 %d %s\n", t, hex
   }'
 }
 
@@ -133,7 +140,7 @@ vendor_changes_iff_lock_matches_a_valid_tarball() {
       || fail "$label: temporary directory left behind"
     rm -rf "$work"
   done < "$SHARED/cases"
-  [ "$i" -eq "$CASES" ] || fail "generated $i cases, expected $CASES"
+  [ "$i" -eq $((CASES + NEAR_MISSES)) ] || fail "generated $i cases, expected $((CASES + NEAR_MISSES))"
 }
 
 generated_cases_cover_both_outcomes() {
@@ -142,6 +149,9 @@ generated_cases_cover_both_outcomes() {
   ok=$(awk '$1 <= 1 && $2 == 0 && $3 == 0' "$SHARED/cases" | wc -l | tr -d ' ')
   [ "$ok" -ge 3 ] || fail "only $ok generated cases expect success"
   [ "$ok" -le $((CASES - 10)) ] || fail "only $((CASES - ok)) generated cases expect failure"
+  for miss in '2 0 0' '3 0 0' '4 0 0' '0 1 0' '0 2 0' '0 3 0' '0 4 0' '0 5 0' '0 0 1' '0 0 2' '0 0 3'; do
+    grep -q "^$miss " "$SHARED/cases" || fail "near miss '$miss' not generated"
+  done
 }
 
 run_case generated_cases_cover_both_outcomes
