@@ -52,6 +52,32 @@ installed_tool_versions_are_pinned_exactly() {
     || fail "setup-python does not pin an exact python-version: $(printf '%s\n' "$f" | grep setup-python)"
 }
 
+steps_are_exactly_install_then_bootstrap_then_ci() {
+  # Compared by uses and run together, in order, with nothing after `just ci`.
+  steps=$(facts | sed -n 's/^step ci [0-9]* //p')
+  expected='uses actions/checkout
+uses actions/setup-python
+uses extractions/setup-just
+run just bootstrap
+run just ci'
+  [ "$steps" = "$expected" ] || fail "step sequence differs; expected:
+$expected
+got:
+$steps"
+}
+
+ci_step_cannot_be_skipped_or_ignored() {
+  f=$(facts)
+  idx=$(printf '%s\n' "$f" | sed -n 's/^step ci \([0-9]*\) run just ci$/\1/p')
+  [ -n "$idx" ] || fail "no 'just ci' step"
+  keys=$(printf '%s\n' "$f" | sed -n "s/^stepkey ci $idx //p")
+  [ -z "$keys" ] || fail "the 'just ci' step has extra keys: $keys"
+  jobkeys=$(printf '%s\n' "$f" | sed -n 's/^jobkey ci //p' | grep -Ex 'if|continue-on-error|strategy' || true)
+  [ -z "$jobkeys" ] || fail "job ci has keys that can skip or ignore it: $jobkeys"
+  stepkeys=$(printf '%s\n' "$f" | grep -E '^stepkey ci [0-9]+ (if|continue-on-error)$' || true)
+  [ -z "$stepkeys" ] || fail "a step can be skipped or ignored: $stepkeys"
+}
+
 run_case workflow_exists
 run_case triggers_on_pull_request_and_push_to_main
 run_case job_id_is_exactly_ci
@@ -59,4 +85,6 @@ run_case runs_bootstrap_then_exactly_just_ci
 run_case permissions_are_read_only
 run_case third_party_actions_are_pinned_to_full_shas_with_version_comments
 run_case installed_tool_versions_are_pinned_exactly
+run_case steps_are_exactly_install_then_bootstrap_then_ci
+run_case ci_step_cannot_be_skipped_or_ignored
 finish

@@ -43,6 +43,12 @@ sync_spec_is_documented_as_a_copy_of_pdk_cli() {
     || fail "README does not say scripts/sync-spec.sh is a copy of pdk-cli's"
 }
 
+readme_states_the_supported_pdk_spec_range() {
+  # The spec ("How the repositories fit together") requires each README to carry it.
+  grep -qF 'Supported `pdk-spec` versions: none yet; `spec.lock` is unpinned until v0.1.0.' "$REPO_ROOT/README.md" \
+    || fail "README does not state the supported pdk-spec range"
+}
+
 pyyaml_is_pinned_exactly() {
   f="$REPO_ROOT/requirements-dev.txt"
   [ -f "$f" ] || fail "requirements-dev.txt missing"
@@ -55,5 +61,6 @@ run_case spec_lock_is_committed_unpinned
 run_case no_action_yml_at_root
 run_case readme_points_to_the_licence
 run_case sync_spec_is_documented_as_a_copy_of_pdk_cli
+run_case readme_states_the_supported_pdk_spec_range
 run_case pyyaml_is_pinned_exactly
 finish

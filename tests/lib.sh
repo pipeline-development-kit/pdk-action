@@ -62,3 +62,29 @@ trap 'rm -rf "$TEST_TMP"' EXIT
 new_tmpdir() {
   mktemp -d "$TEST_TMP/case.XXXXXX"
 }
+
+# copy_repo: copies the working tree (without .git) into a fresh directory under
+# TEST_TMP and prints its path. Tests that change files work on such a copy.
+copy_repo() {
+  _dest=$(new_tmpdir)/repo
+  mkdir -p "$_dest"
+  (cd "$REPO_ROOT" && tar -cf - --exclude ./.git .) | (cd "$_dest" && tar -xf -)
+  printf '%s\n' "$_dest"
+}
+
+# fixture_tarball DEST: writes a pdk-spec release tarball built from the sync-spec fixture.
+fixture_tarball() {
+  (cd "$REPO_ROOT/tests/sync-spec/fixture" && COPYFILE_DISABLE=1 tar -cf - schema conformance) \
+    | gzip -c > "$1"
+}
+
+# fake_curl DIR LOG: writes a curl into DIR that appends its arguments to LOG and fails.
+fake_curl() {
+  {
+    printf '#!/bin/sh\n'
+    printf 'for a in "$@"; do printf "%%s\\n" "$a"; done >> "%s"\n' "$2"
+    printf 'echo "fake curl: network is not available in tests" >&2\n'
+    printf 'exit 22\n'
+  } > "$1/curl"
+  chmod +x "$1/curl"
+}

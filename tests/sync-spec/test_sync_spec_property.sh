@@ -7,13 +7,16 @@
 #   changes, it holds exactly that archive's contents and the script exits 0;
 #   otherwise the script exits non-zero and vendor/spec/ is byte-for-byte untouched.
 #
-# Inputs are generated from a fixed seed so every run checks the same cases.
+# Inputs are generated from a fixed seed by gen_cases.py (Python's seeded random,
+# identical on every platform), so every run, local or CI, checks the same cases.
 # No network: a stub curl that fails is first on PATH.
 set -u
 . "$(dirname -- "$0")/../lib.sh"
 
 SEED=20261222
 CASES=80
+# SHA-256 of gen_cases.py's output for SEED and CASES; changes only if the generator does.
+CASES_SHA256=9e4a9f0e34d8003cf6102eb9ed0713cb197465369ea5c752186252e5ef914143
 FIXTURE="$REPO_ROOT/tests/sync-spec/fixture"
 
 SHARED=$(new_tmpdir)
@@ -36,23 +39,7 @@ NEAR_MISSES=11
 
 # One generated case per line: version-choice sha-choice tarball-choice random-hex.
 generate() {
-  awk -v seed="$SEED" -v n="$CASES" 'BEGIN {
-    srand(seed)
-    for (i = 0; i < n; i++) {
-      hex = ""
-      for (j = 0; j < 64; j++) hex = hex substr("0123456789abcdef", int(rand() * 16) + 1, 1)
-      # Bias towards the valid choice (0) for sha and tarball so both outcomes are common.
-      v = int(rand() * 5)
-      s = int(rand() * 8); s = (s < 3) ? 0 : s - 2
-      t = int(rand() * 6); t = (t < 3) ? 0 : t - 2
-      printf "%d %d %d %s\n", v, s, t, hex
-    }
-    # Near misses: every invalid choice once with the other two valid, so each
-    # rejection path is exercised whatever the seed produces.
-    for (v = 2; v <= 4; v++) printf "%d 0 0 %s\n", v, hex
-    for (s = 1; s <= 5; s++) printf "0 %d 0 %s\n", s, hex
-    for (t = 1; t <= 3; t++) printf "0 0 %d %s\n", t, hex
-  }'
+  python3 "$REPO_ROOT/tests/sync-spec/gen_cases.py" "$SEED" "$CASES"
 }
 
 # version_json CHOICE: prints the version member (or nothing when missing); sets VERSION_OK.
@@ -143,6 +130,13 @@ vendor_changes_iff_lock_matches_a_valid_tarball() {
   [ "$i" -eq $((CASES + NEAR_MISSES)) ] || fail "generated $i cases, expected $((CASES + NEAR_MISSES))"
 }
 
+generated_cases_match_the_pinned_digest() {
+  generate > "$SHARED/cases"
+  actual=$(sha256_of "$SHARED/cases")
+  [ "$actual" = "$CASES_SHA256" ] \
+    || fail "generated cases changed (sha256 $actual); the generator is not deterministic across platforms"
+}
+
 generated_cases_cover_both_outcomes() {
   # Guards the generator: a seed that only produced failures would prove nothing.
   generate > "$SHARED/cases"
@@ -154,6 +148,7 @@ generated_cases_cover_both_outcomes() {
   done
 }
 
+run_case generated_cases_match_the_pinned_digest
 run_case generated_cases_cover_both_outcomes
 run_case vendor_changes_iff_lock_matches_a_valid_tarball
 finish

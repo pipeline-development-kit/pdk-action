@@ -6,6 +6,9 @@ Parses with PyYAML (requirements-dev.txt). Output lines:
   run <job> <command>
   uses <job> <ref>
   with <job> <action> <key> <value>
+  step <job> <index> uses <action> | step <job> <index> run <command>
+  stepkey <job> <index> <key>      (every key of the step other than uses/run/with/name)
+  jobkey <job> <key>               (every key of the job)
   permission <scope> <level>
 """
 
@@ -31,7 +34,16 @@ def main(path):
         print("permission", scope, level)
     for job_id, job in (wf.get("jobs") or {}).items():
         print("job", job_id)
-        for step in job.get("steps", []):
+        for key in job:
+            print("jobkey", job_id, key)
+        for index, step in enumerate(job.get("steps", [])):
+            if "uses" in step:
+                print("step", job_id, index, "uses", step["uses"].split("@", 1)[0])
+            if "run" in step:
+                print("step", job_id, index, "run", step["run"].strip())
+            for key in step:
+                if key not in ("uses", "run", "with", "name"):
+                    print("stepkey", job_id, index, key)
             if "run" in step:
                 print("run", job_id, step["run"].strip())
             if "uses" in step:
