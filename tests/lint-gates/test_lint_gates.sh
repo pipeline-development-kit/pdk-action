@@ -110,7 +110,57 @@ lint_script_has_no_shellcheck_suppressions() {
   fi
 }
 
+# The checks below guard the `test` path from the `lint` line: if the `test` line
+# were silenced (`|| true`, deleted) the test suites could not report it themselves.
+
+# lint_fails_after EDIT DESCRIPTION: applies the shell EDIT in a fresh copy and
+# asserts `just lint` fails, naming the entry point check.
+lint_fails_after() {
+  copy_tree
+  (cd "$WS" && eval "$1") || fail "could not apply: $1"
+  if lint; then fail "just lint passed although $2"; fi
+  grep -q 'check_entrypoints' "$WS.out" || fail "failure is not from the entry point check: $(tail -20 "$WS.out")"
+}
+
+OR_TRUE=' || true'
+
+lint_fails_when_test_recipe_swallows_failures() {
+  lint_fails_after "sed -i.bak 's#^    sh tests/run.sh\$#&$OR_TRUE#' justfile && rm justfile.bak" \
+    "the test recipe ends in || true"
+}
+
+lint_fails_when_test_recipe_line_is_deleted() {
+  lint_fails_after "sed -i.bak '/^    sh tests\\/run.sh\$/d' justfile && rm justfile.bak" \
+    "the test recipe no longer runs tests/run.sh"
+}
+
+lint_fails_when_test_all_skips_test() {
+  lint_fails_after "sed -i.bak 's#^test-all: test\$#test-all:\\
+    @echo all tests passed#' justfile && rm justfile.bak" "test-all no longer depends on test"
+}
+
+lint_fails_when_ci_skips_test_all() {
+  lint_fails_after "sed -i.bak 's#^ci: lint test-all\$#ci: lint#' justfile && rm justfile.bak" \
+    "ci no longer runs test-all"
+}
+
+lint_fails_when_run_sh_ignores_failing_suites() {
+  lint_fails_after "sed -i.bak 's#^exit \"\$status\"#exit 0#' tests/run.sh && rm tests/run.sh.bak" \
+    "tests/run.sh always exits 0"
+}
+
+lint_fails_when_run_sh_exits_before_running_suites() {
+  lint_fails_after "sed -i.bak 's#^set -u\$#&\\
+exit 0#' tests/run.sh && rm tests/run.sh.bak" "tests/run.sh exits before running any suite"
+}
+
 run_case clean_tree_passes_lint
+run_case lint_fails_when_test_recipe_swallows_failures
+run_case lint_fails_when_test_recipe_line_is_deleted
+run_case lint_fails_when_test_all_skips_test
+run_case lint_fails_when_ci_skips_test_all
+run_case lint_fails_when_run_sh_ignores_failing_suites
+run_case lint_fails_when_run_sh_exits_before_running_suites
 run_case malformed_yaml_fails_lint
 run_case malformed_yaml_with_yaml_extension_fails_lint
 run_case malformed_second_yaml_document_fails_lint

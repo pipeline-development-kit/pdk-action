@@ -66,6 +66,19 @@ ci_closure_never_reaches_bootstrap_or_pip() {
   done
 }
 
+# Guards the `lint` line from the `test` path: the lint gates cannot report their own silencing.
+lint_recipe_is_exactly_the_lint_script() {
+  body=$(recipes body lint)
+  [ "$body" = "sh scripts/lint.sh" ] || fail "lint body is not exactly 'sh scripts/lint.sh': $body"
+  deps=$(recipes deps lint)
+  [ -z "$deps" ] || fail "lint has dependencies: $deps"
+}
+
+lint_script_runs_the_entry_point_check() {
+  grep -Eq '^python3 scripts/check_entrypoints.py( |$)' "$REPO_ROOT/scripts/lint.sh" \
+    || fail "scripts/lint.sh does not run scripts/check_entrypoints.py unconditionally"
+}
+
 test_all_depends_on_test() {
   deps=$(recipes deps test-all)
   printf '%s\n' "$deps" | grep -qx test || fail "test-all does not depend on test (deps: $deps)"
@@ -126,6 +139,8 @@ run_case placeholder_recipes_print_and_exit_zero
 run_case sync_spec_recipe_runs_the_script
 run_case test_recipe_runs_the_shell_suites
 run_case ci_closure_never_reaches_bootstrap_or_pip
+run_case lint_recipe_is_exactly_the_lint_script
+run_case lint_script_runs_the_entry_point_check
 run_case test_all_depends_on_test
 run_case no_recipe_swallows_failures
 run_case sync_spec_recipe_invokes_the_script
