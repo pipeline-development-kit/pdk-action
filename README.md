@@ -18,6 +18,18 @@ Part of the [pipeline-development-kit](https://github.com/pipeline-development-k
 
 Composite action; tested live against a sandbox repository nightly.
 
+## Development
+
+`just` is the entry point. Run `just bootstrap` once to install the pinned development tools (`requirements-dev.txt`), then `just ci` to run exactly what CI runs: the lint gates (YAML, JSON and POSIX shell syntax) and the shell test suites under `tests/`.
+
+## Shared specification
+
+Schemas and conformance fixtures come from a pinned `pdk-spec` release: `spec.lock` records its version and SHA-256, and `just sync-spec` vendors it into `vendor/spec/` (pdk-spec ADR 015). `spec.lock` stays unpinned until pdk-spec v0.1.0 is tagged.
+
+Supported `pdk-spec` versions: none yet; `spec.lock` is unpinned until v0.1.0.
+
+`scripts/sync-spec.sh` is a byte-identical copy of pdk-cli's; change it there first.
+
 ## Licence
 
-Apache-2.0. The `LICENSE` file is added in work package 01.
+Apache-2.0 (pdk-spec ADR 011). See [`LICENSE`](LICENSE).
