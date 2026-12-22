@@ -9,6 +9,9 @@ set -u
 
 FIXTURE="$REPO_ROOT/tests/sync-spec/fixture"
 
+# SHA-256 of pdk-cli's scripts/sync-spec.sh at main 6729eda (the canonical copy).
+CANONICAL_SYNC_SPEC_SHA256=0b85078b6df51e6d9217218825893426880502be9e19e851c16bd6898b8a6699
+
 # setup: builds a throwaway repo layout in $WORK with the script, a stale
 # vendor/spec/ and a fixture tarball at $WORK/pdk-spec-0.1.0.tar.gz.
 setup() {
@@ -58,6 +61,12 @@ assert_stderr() {
   grep -qF -- "$1" "$WORK/err" || fail "stderr lacks '$1'; got: $(cat "$WORK/err")"
 }
 
+script_is_the_canonical_pdk_cli_copy() {
+  actual=$(sha256_of "$REPO_ROOT/scripts/sync-spec.sh")
+  [ "$actual" = "$CANONICAL_SYNC_SPEC_SHA256" ] \
+    || fail "scripts/sync-spec.sh ($actual) is not pdk-cli's canonical copy; change it in pdk-cli first, then re-copy"
+}
+
 unpinned_lock_is_a_noop() {
   setup
   write_lock '{"version": null, "sha256": null}'
@@ -72,7 +81,7 @@ half_pinned_lock_fails_and_leaves_vendor_untouched() {
   setup
   write_lock '{"version": "0.1.0", "sha256": null}'
   if sync "$TARBALL"; then fail "expected non-zero exit with only version set"; fi
-  assert_stderr 'sync-spec: spec.lock: "sha256" must be 64 hex characters when pinned (got: null)'
+  assert_stderr 'sync-spec: spec.lock: "sha256" must be 64 lowercase hex characters when pinned (got: null)'
   assert_vendor_untouched
   write_lock "{\"version\": null, \"sha256\": \"$(sha256_of "$TARBALL")\"}"
   if sync "$TARBALL"; then fail "expected non-zero exit with only sha256 set"; fi
@@ -105,7 +114,7 @@ uppercase_sha256_is_rejected_and_leaves_vendor_untouched() {
   upper=$(sha256_of "$TARBALL" | tr 'a-f' 'A-F')
   write_lock "{\"version\": \"0.1.0\", \"sha256\": \"$upper\"}"
   if sync "$TARBALL"; then fail "expected non-zero exit for an uppercase sha256"; fi
-  assert_stderr 'sync-spec: spec.lock: "sha256"'
+  assert_stderr "sync-spec: spec.lock: \"sha256\" must be 64 lowercase hex characters when pinned (got: $upper)"
   assert_vendor_untouched
   assert_no_curl
 }
@@ -140,6 +149,7 @@ matching_checksum_replaces_vendor_with_archive_contents() {
   assert_no_curl
 }
 
+run_case script_is_the_canonical_pdk_cli_copy
 run_case unpinned_lock_is_a_noop
 run_case half_pinned_lock_fails_and_leaves_vendor_untouched
 run_case missing_tarball_fails_and_leaves_vendor_untouched
